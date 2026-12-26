@@ -250,9 +250,9 @@ export class VerificationStore {
       }
       if (descriptor.length >= 16 && existing.descriptor.length >= 16) {
         const sim = computeCosineSimilarity(existing.descriptor, descriptor);
-        const pct = Math.round(Math.max(0, Math.min(100, ((sim + 0.15) / 1.15) * 100)));
-        // High face-descriptor match blocks creating a second ID with the same person
-        if (pct >= 82) {
+        const pct = Math.round(Math.max(0, Math.min(100, sim * 100)));
+        // High structural face match blocks creating a second ID with the same person
+        if (pct >= 84) {
           return { kind: "FACE", existing, similarityPct: pct };
         }
       }

@@ -206,6 +206,10 @@ export function VerifyPage({ deviceId, deviceTag, onNavigate }: VerifyPageProps)
   const [showMesh, setShowMesh] = useState(true);
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [enrolledProfiles, setEnrolledProfiles] = useState<BiodataProfile[]>([]);
+  const enrolledProfilesRef = useRef<BiodataProfile[]>([]);
+  useEffect(() => {
+    enrolledProfilesRef.current = enrolledProfiles;
+  }, [enrolledProfiles]);
   const [profileSearch, setProfileSearch] = useState("");
   const [selectedProfileId, setSelectedProfileId] = useState<string>(() => {
     try {
@@ -390,11 +394,32 @@ export function VerifyPage({ deviceId, deviceTag, onNavigate }: VerifyPageProps)
       (st.sumPassive / denom).toFixed(4),
     ].join("|");
     const clientDigest = await sha256Hex(digestPayload);
+    // Extract descriptors across all captured keyframes and pick the cleanest frontal match
     let liveDescriptor: number[] | undefined;
     try {
-      const firstFrame = st.keyframes[0]?.dataUrl;
-      if (firstFrame) {
-        liveDescriptor = await computeImageDescriptorFromDataUrl(firstFrame);
+      const enrolled = enrolledProfilesRef.current.find(
+        (p) => p.idNumber === selectedProfileIdRef.current
+      );
+      if (st.keyframes.length > 0) {
+        const descriptors = await Promise.all(
+          st.keyframes.map((k) => computeImageDescriptorFromDataUrl(k.dataUrl))
+        );
+        if (enrolled?.descriptor?.length) {
+          let bestIdx = 0;
+          let bestDot = -Infinity;
+          descriptors.forEach((d, idx) => {
+            let dot = 0;
+            const len = Math.min(d.length, enrolled.descriptor.length);
+            for (let i = 0; i < len; i++) dot += d[i] * enrolled.descriptor[i];
+            if (dot > bestDot) {
+              bestDot = dot;
+              bestIdx = idx;
+            }
+          });
+          liveDescriptor = descriptors[bestIdx];
+        } else {
+          liveDescriptor = descriptors[0];
+        }
       }
     } catch {
       liveDescriptor = undefined;

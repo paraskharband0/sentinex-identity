@@ -168,9 +168,9 @@ export function evaluateVerification(
       enrolledProfile.descriptor,
       req.liveDescriptor
     );
-    // Map cosine [-1, 1] -> human percentage [0, 100] with realistic calibration
-    const similarityPct = Math.round(clamp(((rawCosine + 0.15) / 1.15) * 100, 0, 100));
-    const matched = similarityPct >= 58;
+    // Map normalized face-structure cosine similarity -> intuitive percentage
+    const similarityPct = Math.round(clamp(rawCosine * 100, 0, 100));
+    const matched = similarityPct >= 52;
     faceMatchScore = similarityPct;
 
     profileMatch = {

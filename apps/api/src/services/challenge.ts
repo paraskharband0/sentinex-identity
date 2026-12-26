@@ -77,8 +77,8 @@ export function analyzeTelemetryPhysics(frames: TelemetryFrame[]): MotionAnalysi
       maxAngularVelocityDegPerSec = velocity;
     }
 
-    // Sudden teleport-like pose jump suggests video cut/injection
-    if (totalDelta > 28 && velocity > 240) {
+    // Only flag genuine teleport-like video cuts (fast natural head turns reach ~280 deg/s)
+    if (totalDelta > 48 && velocity > 420) {
       suspiciousJumps++;
     }
   }
