@@ -619,9 +619,9 @@ export function VerifyPage({ deviceId, deviceTag, onNavigate }: VerifyPageProps)
               delegate,
             },
             runningMode: "VIDEO" as const,
-            scoreThreshold: 0.22,
-            maxResults: 6,
-            categoryAllowlist: ["cell phone", "laptop", "tv", "book", "remote"],
+            scoreThreshold: 0.50,
+            maxResults: 4,
+            categoryAllowlist: ["cell phone", "laptop", "tv", "book"],
           });
           try {
             objectDetectorRef.current = await ObjectDetector.createFromOptions(
@@ -700,8 +700,8 @@ export function VerifyPage({ deviceId, deviceTag, onNavigate }: VerifyPageProps)
               const hit = objResult.detections.find((d) =>
                 d.categories.some(
                   (c) =>
-                    c.score >= 0.22 &&
-                    ["cell phone", "laptop", "tv", "book", "remote"].includes(
+                    c.score >= 0.50 &&
+                    ["cell phone", "laptop", "tv", "book"].includes(
                       c.categoryName.toLowerCase()
                     )
                 )
@@ -714,10 +714,10 @@ export function VerifyPage({ deviceId, deviceTag, onNavigate }: VerifyPageProps)
                 pushEvent(
                   "alert",
                   "DEVICE",
-                  `Detected ${label} (${conf}%) — strike ${deviceStreakRef.current}/2`
+                  `Detected ${label} (${conf}%) — strike ${deviceStreakRef.current}/3`
                 );
-                // Trigger hard-abort warning popup after just 2 consecutive hits (~0.35s)
-                if (deviceStreakRef.current >= 2) {
+                // Trigger hard-abort warning popup after 3 consecutive high-confidence hits (~0.5s)
+                if (deviceStreakRef.current >= 3) {
                   statsRef.current.submitted = true;
                   statsRef.current.keyframes = [];
                   statsRef.current.completedSteps = [];
