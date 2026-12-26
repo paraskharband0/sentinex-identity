@@ -221,7 +221,10 @@ const submitHandler = async (request: FastifyRequest, reply: FastifyReply) => {
     });
   }
 
-  const enrolledProfile = store.getProfileForDevice(deviceId);
+  const enrolledProfile = store.getProfileForDevice(
+    deviceId,
+    body.selectedProfileId || undefined
+  );
   const result = evaluateVerification(
     session,
     body,
@@ -307,10 +310,19 @@ const getProfileHandler = async (request: FastifyRequest, reply: FastifyReply) =
   return { profile };
 };
 
+const listProfilesHandler = async (request: FastifyRequest, reply: FastifyReply) => {
+  const deviceId = getDeviceIdFromRequest(request);
+  if (!deviceId) return reply.code(400).send({ error: "MISSING_DEVICE_ID" });
+  const q = (request.query as { q?: string } | undefined)?.q;
+  const profiles = store.listProfilesForDevice(deviceId, q);
+  return { items: profiles };
+};
+
 const deleteProfileHandler = async (request: FastifyRequest, reply: FastifyReply) => {
   const deviceId = getDeviceIdFromRequest(request);
   if (!deviceId) return reply.code(400).send({ error: "MISSING_DEVICE_ID" });
-  const removed = store.deleteProfileForDevice(deviceId);
+  const params = request.params as { idNumber?: string } | undefined;
+  const removed = store.deleteProfileForDevice(deviceId, params?.idNumber);
   return { deleted: removed };
 };
 
@@ -322,7 +334,9 @@ app.post("/sessions/:id/submit", submitHandler);
 app.post("/verify/match", faceMatchHandler);
 app.post("/profile", saveProfileHandler);
 app.get("/profile", getProfileHandler);
+app.get("/profiles", listProfilesHandler);
 app.delete("/profile", deleteProfileHandler);
+app.delete("/profile/:idNumber", deleteProfileHandler);
 app.get("/audit", listAuditHandler);
 app.delete("/audit", clearAuditHandler);
 app.get("/sessions/:id/audit", getAuditByIdHandler);
@@ -335,7 +349,9 @@ app.post("/api/sessions/:id/submit", submitHandler);
 app.post("/api/verify/match", faceMatchHandler);
 app.post("/api/profile", saveProfileHandler);
 app.get("/api/profile", getProfileHandler);
+app.get("/api/profiles", listProfilesHandler);
 app.delete("/api/profile", deleteProfileHandler);
+app.delete("/api/profile/:idNumber", deleteProfileHandler);
 app.get("/api/audit", listAuditHandler);
 app.delete("/api/audit", clearAuditHandler);
 app.get("/api/sessions/:id/audit", getAuditByIdHandler);

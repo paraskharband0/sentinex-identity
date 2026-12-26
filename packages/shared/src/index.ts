@@ -123,13 +123,14 @@ export const SubmitVerificationSchema = z.object({
   }),
   keyframes: z.array(KeyframeSubmissionSchema).min(1).max(6),
   liveDescriptor: z.array(z.number()).max(1024).optional(),
+  selectedProfileId: z.string().max(64).optional(),
   clientDigest: z.string().min(16),
 });
 
 export const BiodataProfileInputSchema = z.object({
   fullName: z.string().min(2).max(120),
   dob: z.string().min(4).max(32).optional().default(""),
-  idNumber: z.string().min(2).max(64),
+  idNumber: z.string().max(64).optional().default(""),
   email: z.string().email().or(z.literal("")).optional().default(""),
   photoDataUrl: z.string().startsWith("data:image/"),
   descriptor: z.array(z.number()).min(16).max(1024),

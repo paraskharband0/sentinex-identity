@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowRight,
   Camera,
   CheckCircle2,
   Lock,
+  RefreshCw,
+  Search,
   Trash2,
   Upload,
   UserCheck,
@@ -19,15 +21,27 @@ interface EnrollPageProps {
   onNavigate: (to: RoutePath) => void;
 }
 
+function generateAutoId(): string {
+  const year = new Date().getFullYear();
+  const bytes = new Uint8Array(3);
+  crypto.getRandomValues(bytes);
+  const hex = Array.from(bytes)
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("")
+    .toUpperCase();
+  return `STX-${year}-${hex}`;
+}
+
 export function EnrollPage({ deviceId, deviceTag, onNavigate }: EnrollPageProps) {
   const fileRef = useRef<HTMLInputElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
 
-  const [profile, setProfile] = useState<BiodataProfile | null>(null);
+  const [profiles, setProfiles] = useState<BiodataProfile[]>([]);
+  const [searchQuery, setSearchQuery] = useState("");
   const [fullName, setFullName] = useState("");
   const [dob, setDob] = useState("");
-  const [idNumber, setIdNumber] = useState("");
+  const [idNumber, setIdNumber] = useState(() => generateAutoId());
   const [email, setEmail] = useState("");
   const [photoDataUrl, setPhotoDataUrl] = useState<string | null>(null);
   const [cameraOpen, setCameraOpen] = useState(false);
@@ -42,14 +56,14 @@ export function EnrollPage({ deviceId, deviceTag, onNavigate }: EnrollPageProps)
 
   useEffect(() => stopCamera, [stopCamera]);
 
-  const loadProfile = useCallback(async () => {
+  const loadProfiles = useCallback(async () => {
     try {
-      const res = await fetch("/api/profile", {
+      const res = await fetch("/api/profiles", {
         headers: { "x-device-id": deviceId },
       });
       if (res.ok) {
-        const d = (await res.json()) as { profile: BiodataProfile | null };
-        setProfile(d.profile);
+        const d = (await res.json()) as { items: BiodataProfile[] };
+        setProfiles(d.items ?? []);
       }
     } catch {
       // ignore
@@ -57,8 +71,19 @@ export function EnrollPage({ deviceId, deviceTag, onNavigate }: EnrollPageProps)
   }, [deviceId]);
 
   useEffect(() => {
-    void loadProfile();
-  }, [loadProfile]);
+    void loadProfiles();
+  }, [loadProfiles]);
+
+  const filtered = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return profiles;
+    return profiles.filter(
+      (p) =>
+        p.fullName.toLowerCase().includes(q) ||
+        p.idNumber.toLowerCase().includes(q) ||
+        (p.email ?? "").toLowerCase().includes(q)
+    );
+  }, [profiles, searchQuery]);
 
   const openCamera = async () => {
     try {
@@ -100,8 +125,8 @@ export function EnrollPage({ deviceId, deviceTag, onNavigate }: EnrollPageProps)
 
   const saveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!fullName.trim() || !idNumber.trim() || !photoDataUrl) {
-      setStatusMsg("Please enter Full Name, ID Number, and provide a reference photo.");
+    if (!fullName.trim() || !photoDataUrl) {
+      setStatusMsg("Please enter Full Name and provide a reference photo.");
       return;
     }
     setSaving(true);
@@ -117,7 +142,7 @@ export function EnrollPage({ deviceId, deviceTag, onNavigate }: EnrollPageProps)
         body: JSON.stringify({
           fullName: fullName.trim(),
           dob: dob.trim(),
-          idNumber: idNumber.trim(),
+          idNumber: idNumber.trim() || generateAutoId(),
           email: email.trim(),
           photoDataUrl,
           descriptor,
@@ -125,8 +150,24 @@ export function EnrollPage({ deviceId, deviceTag, onNavigate }: EnrollPageProps)
       });
       if (!res.ok) throw new Error("Failed to save profile on server.");
       const data = (await res.json()) as { profile: BiodataProfile };
-      setProfile(data.profile);
-      setStatusMsg("Biodata enrolled on server. Live Studio will now compare you side-by-side!");
+      setProfiles((prev) => [
+        data.profile,
+        ...prev.filter((p) => p.idNumber !== data.profile.idNumber),
+      ]);
+      // Pre-select this newly created profile for Live Studio
+      try {
+        sessionStorage.setItem("sentinex_selected_profile", data.profile.idNumber);
+      } catch {
+        // ignore
+      }
+      setStatusMsg(
+        `Enrolled ${data.profile.fullName} with ID ${data.profile.idNumber}. Ready for Live Studio!`
+      );
+      setFullName("");
+      setDob("");
+      setEmail("");
+      setPhotoDataUrl(null);
+      setIdNumber(generateAutoId());
     } catch (err) {
       setStatusMsg(err instanceof Error ? err.message : "Save failed.");
     } finally {
@@ -134,16 +175,23 @@ export function EnrollPage({ deviceId, deviceTag, onNavigate }: EnrollPageProps)
     }
   };
 
-  const removeProfile = async () => {
-    const res = await fetch("/api/profile", {
+  const removeProfile = async (id: string) => {
+    const res = await fetch(`/api/profile/${encodeURIComponent(id)}`, {
       method: "DELETE",
       headers: { "x-device-id": deviceId },
     });
     if (res.ok) {
-      setProfile(null);
-      setPhotoDataUrl(null);
-      setStatusMsg("Enrolled profile removed from this device.");
+      setProfiles((prev) => prev.filter((p) => p.idNumber !== id));
     }
+  };
+
+  const verifyProfile = (id: string) => {
+    try {
+      sessionStorage.setItem("sentinex_selected_profile", id);
+    } catch {
+      // ignore
+    }
+    onNavigate("/verify");
   };
 
   return (
@@ -154,11 +202,10 @@ export function EnrollPage({ deviceId, deviceTag, onNavigate }: EnrollPageProps)
             Identity Enrollment · Device-Isolated ({deviceTag})
           </span>
           <h1 className="mt-1 text-2xl font-bold tracking-tight text-[#f4f2ed]">
-            Biodata &amp; Reference Photo
+            Biodata &amp; Identity Registry
           </h1>
           <p className="mt-1 text-xs text-neutral-400">
-            Register your biodata and reference photo on the server. After completing{" "}
-            <strong className="text-[#f4f2ed]">Live Studio</strong>, Sentinex compares your live capture side-by-side against this enrolled record.
+            Unique <code className="font-mono text-sky-400">STX-YYYY-XXXXXX</code> IDs are generated automatically. Search any enrolled record below or launch Live Studio for side-by-side comparison.
           </p>
         </div>
 
@@ -171,13 +218,13 @@ export function EnrollPage({ deviceId, deviceTag, onNavigate }: EnrollPageProps)
         </button>
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-[1.15fr_0.85fr]">
+      <div className="grid gap-5 lg:grid-cols-[1.05fr_0.95fr]">
         {/* Enrollment Form */}
         <form onSubmit={saveProfile} className="surface-3d space-y-4 rounded-2xl p-6">
           <div className="flex items-center gap-2 border-b border-white/[0.07] pb-3">
             <UserCheck className="h-4 w-4 text-sky-400" />
             <h2 className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#f4f2ed]">
-              Register Identity Record
+              Enroll New Person
             </h2>
           </div>
 
@@ -192,16 +239,28 @@ export function EnrollPage({ deviceId, deviceTag, onNavigate }: EnrollPageProps)
                 className="w-full rounded-xl border border-white/[0.1] bg-[#06070a] px-3 py-2 text-xs text-[#f4f2ed] placeholder-neutral-600 focus:border-sky-400/60 focus:outline-none"
               />
             </label>
+
             <label className="space-y-1 text-xs">
-              <span className="font-mono text-[10px] uppercase text-neutral-400">ID / Passport # *</span>
-              <input
-                value={idNumber}
-                onChange={(e) => setIdNumber(e.target.value)}
-                placeholder="e.g., STX-2026-0042"
-                required
-                className="w-full rounded-xl border border-white/[0.1] bg-[#06070a] px-3 py-2 text-xs text-[#f4f2ed] placeholder-neutral-600 focus:border-sky-400/60 focus:outline-none"
-              />
+              <span className="font-mono text-[10px] uppercase text-neutral-400">
+                Auto ID / Passport #
+              </span>
+              <div className="flex gap-1.5">
+                <input
+                  value={idNumber}
+                  onChange={(e) => setIdNumber(e.target.value)}
+                  className="w-full rounded-xl border border-sky-500/30 bg-[#06070a] px-3 py-2 font-mono text-xs text-sky-300 focus:border-sky-400 focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => setIdNumber(generateAutoId())}
+                  title="Generate new ID"
+                  className="inline-flex shrink-0 items-center justify-center rounded-xl border border-white/[0.1] bg-white/[0.04] px-2.5 text-neutral-300 hover:bg-white/[0.09]"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" />
+                </button>
+              </div>
             </label>
+
             <label className="space-y-1 text-xs">
               <span className="font-mono text-[10px] uppercase text-neutral-400">Date of Birth</span>
               <input
@@ -211,6 +270,7 @@ export function EnrollPage({ deviceId, deviceTag, onNavigate }: EnrollPageProps)
                 className="w-full rounded-xl border border-white/[0.1] bg-[#06070a] px-3 py-2 text-xs text-[#f4f2ed] focus:border-sky-400/60 focus:outline-none"
               />
             </label>
+
             <label className="space-y-1 text-xs">
               <span className="font-mono text-[10px] uppercase text-neutral-400">Email</span>
               <input
@@ -293,67 +353,82 @@ export function EnrollPage({ deviceId, deviceTag, onNavigate }: EnrollPageProps)
           </button>
         </form>
 
-        {/* Currently Enrolled Profile Card */}
-        <aside className="surface-3d flex flex-col justify-between rounded-2xl p-6">
-          <div>
-            <div className="mb-4 flex items-center justify-between border-b border-white/[0.07] pb-3">
-              <span className="font-mono text-[10px] uppercase tracking-wider text-neutral-400">
-                Active Server Record
-              </span>
-              <span className="inline-flex items-center gap-1 rounded border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 font-mono text-[9px] text-emerald-300">
-                <Lock className="h-2.5 w-2.5" />
-                {profile ? "ENROLLED" : "EMPTY"}
-              </span>
-            </div>
+        {/* Searchable Enrolled Identity Registry */}
+        <aside className="surface-3d flex flex-col rounded-2xl p-6">
+          <div className="mb-3 flex items-center justify-between border-b border-white/[0.07] pb-3">
+            <span className="font-mono text-[10px] uppercase tracking-wider text-neutral-400">
+              Enrolled Identities ({profiles.length})
+            </span>
+            <span className="inline-flex items-center gap-1 rounded border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 font-mono text-[9px] text-emerald-300">
+              <Lock className="h-2.5 w-2.5" />
+              {deviceTag}
+            </span>
+          </div>
 
-            {!profile ? (
+          {/* Search Bar */}
+          <div className="relative mb-3">
+            <Search className="pointer-events-none absolute left-3 top-2.5 h-3.5 w-3.5 text-neutral-500" />
+            <input
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search by Name, ID #, or Email…"
+              className="w-full rounded-full border border-white/[0.1] bg-[#06070a] py-2 pl-9 pr-3 font-mono text-[11px] text-[#f4f2ed] placeholder-neutral-500 focus:border-sky-400/60 focus:outline-none"
+            />
+          </div>
+
+          <div className="max-h-[420px] flex-1 space-y-2.5 overflow-y-auto pr-1">
+            {filtered.length === 0 ? (
               <div className="rounded-xl border border-dashed border-white/[0.1] bg-[#06070a] py-12 text-center">
-                <UserCheck className="mx-auto h-8 w-8 text-neutral-600" />
+                <UserCheck className="mx-auto h-7 w-7 text-neutral-600" />
                 <p className="mt-2 font-mono text-[11px] text-neutral-500">
-                  No biodata enrolled on {deviceTag} yet.
-                </p>
-                <p className="mt-1 text-[11px] text-neutral-600">
-                  Save your profile to enable side-by-side comparison after Live Studio.
+                  {profiles.length === 0
+                    ? `No biodata enrolled on ${deviceTag} yet.`
+                    : "No matching biodata records found."}
                 </p>
               </div>
             ) : (
-              <div className="space-y-4">
-                <div className="overflow-hidden rounded-xl border border-white/[0.1] bg-[#06070a]">
+              filtered.map((p) => (
+                <div
+                  key={p.idNumber}
+                  className="flex items-center gap-3 rounded-xl border border-white/[0.08] bg-[#06070a] p-2.5 transition hover:border-white/[0.16]"
+                >
                   <img
-                    src={profile.photoDataUrl}
-                    alt={profile.fullName}
-                    className="aspect-[4/3] w-full object-cover"
+                    src={p.photoDataUrl}
+                    alt={p.fullName}
+                    className="h-14 w-16 shrink-0 rounded-lg border border-white/[0.1] object-cover"
                   />
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-xs font-semibold text-[#f4f2ed]">
+                      {p.fullName}
+                    </div>
+                    <div className="truncate font-mono text-[10px] text-sky-400">
+                      {p.idNumber}
+                    </div>
+                    {p.email && (
+                      <div className="truncate font-mono text-[9px] text-neutral-500">
+                        {p.email}
+                      </div>
+                    )}
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <button
+                      onClick={() => verifyProfile(p.idNumber)}
+                      className="rounded-full bg-[#f4f2ed] px-3 py-1 text-[10px] font-semibold text-[#07080b] hover:bg-white"
+                    >
+                      Verify
+                    </button>
+                    <button
+                      onClick={() => removeProfile(p.idNumber)}
+                      title="Delete profile"
+                      className="rounded-full border border-rose-500/30 bg-rose-500/10 p-1.5 text-rose-300 hover:bg-rose-500/20"
+                    >
+                      <Trash2 className="h-3 w-3" />
+                    </button>
+                  </div>
                 </div>
-                <div className="space-y-1.5 font-mono text-[11px]">
-                  <div className="flex justify-between"><span className="text-neutral-500">Name</span><span className="font-semibold text-[#f4f2ed]">{profile.fullName}</span></div>
-                  <div className="flex justify-between"><span className="text-neutral-500">ID #</span><span className="text-sky-400">{profile.idNumber}</span></div>
-                  {profile.dob && <div className="flex justify-between"><span className="text-neutral-500">DOB</span><span className="text-neutral-300">{profile.dob}</span></div>}
-                  {profile.email && <div className="flex justify-between"><span className="text-neutral-500">Email</span><span className="text-neutral-300">{profile.email}</span></div>}
-                  <div className="flex justify-between"><span className="text-neutral-500">Vector</span><span className="text-emerald-400">{profile.descriptor.length}-d normalized</span></div>
-                </div>
-              </div>
+              ))
             )}
           </div>
-
-          {profile && (
-            <div className="mt-5 flex items-center gap-2">
-              <button
-                onClick={removeProfile}
-                className="inline-flex items-center gap-1 rounded-full border border-rose-500/30 bg-rose-500/10 px-3.5 py-2 font-mono text-[10px] text-rose-300 hover:bg-rose-500/20"
-              >
-                <Trash2 className="h-3 w-3" />
-                Remove
-              </button>
-              <button
-                onClick={() => onNavigate("/verify")}
-                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-full bg-[#f4f2ed] px-4 py-2 text-xs font-semibold text-[#07080b] hover:bg-white"
-              >
-                Verify &amp; Compare
-                <ArrowRight className="h-3.5 w-3.5" />
-              </button>
-            </div>
-          )}
         </aside>
       </div>
     </div>

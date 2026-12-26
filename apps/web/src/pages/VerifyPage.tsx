@@ -8,10 +8,13 @@ import {
   AlertCircle,
   Lock,
   Grid,
+  Search,
+  UserCheck,
   Volume2,
   VolumeX,
 } from "lucide-react";
 import type {
+  BiodataProfile,
   ChallengeStep,
   ChallengeType,
   CreateSessionResponse,
@@ -202,6 +205,41 @@ export function VerifyPage({ deviceId, deviceTag, onNavigate }: VerifyPageProps)
   }, []);
   const [showMesh, setShowMesh] = useState(true);
   const [soundEnabled, setSoundEnabled] = useState(true);
+  const [enrolledProfiles, setEnrolledProfiles] = useState<BiodataProfile[]>([]);
+  const [profileSearch, setProfileSearch] = useState("");
+  const [selectedProfileId, setSelectedProfileId] = useState<string>(() => {
+    try {
+      return sessionStorage.getItem("sentinex_selected_profile") ?? "";
+    } catch {
+      return "";
+    }
+  });
+  const selectedProfileIdRef = useRef(selectedProfileId);
+
+  useEffect(() => {
+    selectedProfileIdRef.current = selectedProfileId;
+    try {
+      if (selectedProfileId) {
+        sessionStorage.setItem("sentinex_selected_profile", selectedProfileId);
+      }
+    } catch {
+      // ignore
+    }
+  }, [selectedProfileId]);
+
+  useEffect(() => {
+    fetch("/api/profiles", { headers: { "x-device-id": deviceIdRef.current } })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { items?: BiodataProfile[] } | null) => {
+        if (d?.items) {
+          setEnrolledProfiles(d.items);
+          if (!selectedProfileIdRef.current && d.items[0]) {
+            setSelectedProfileId(d.items[0].idNumber);
+          }
+        }
+      })
+      .catch(() => undefined);
+  }, []);
   const [apiHealth, setApiHealth] = useState<{
     online: boolean;
     storage: string;
@@ -390,6 +428,7 @@ export function VerifyPage({ deviceId, deviceTag, onNavigate }: VerifyPageProps)
           },
           keyframes: st.keyframes.slice(0, 6),
           liveDescriptor,
+          selectedProfileId: selectedProfileIdRef.current || undefined,
           clientDigest,
         }),
       });
@@ -1190,6 +1229,65 @@ export function VerifyPage({ deviceId, deviceTag, onNavigate }: VerifyPageProps)
             </span>
           </div>
         </div>
+
+        {/* Search & Select Enrolled Identity for Side-by-Side Comparison */}
+        {enrolledProfiles.length > 0 && (
+          <div className="surface-3d flex flex-wrap items-center justify-between gap-3 rounded-2xl px-4 py-3">
+            <div className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-wider text-neutral-400">
+              <UserCheck className="h-3.5 w-3.5 text-sky-400" />
+              <span>Compare Against:</span>
+            </div>
+
+            <div className="flex flex-1 flex-wrap items-center gap-2">
+              <div className="relative min-w-[200px] flex-1">
+                <Search className="pointer-events-none absolute left-3 top-2 h-3.5 w-3.5 text-neutral-500" />
+                <input
+                  value={profileSearch}
+                  onChange={(e) => setProfileSearch(e.target.value)}
+                  placeholder="Search Name or STX ID…"
+                  className="w-full rounded-full border border-white/[0.1] bg-[#06070a] py-1.5 pl-8 pr-3 font-mono text-[11px] text-[#f4f2ed] placeholder-neutral-500 focus:border-sky-400/60 focus:outline-none"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                {enrolledProfiles
+                  .filter((p) => {
+                    const q = profileSearch.trim().toLowerCase();
+                    if (!q) return true;
+                    return (
+                      p.fullName.toLowerCase().includes(q) ||
+                      p.idNumber.toLowerCase().includes(q)
+                    );
+                  })
+                  .slice(0, 4)
+                  .map((p) => {
+                    const active = selectedProfileId === p.idNumber;
+                    return (
+                      <button
+                        key={p.idNumber}
+                        onClick={() => setSelectedProfileId(p.idNumber)}
+                        className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] transition ${
+                          active
+                            ? "border-[#f4f2ed] bg-[#f4f2ed] font-semibold text-[#07080b]"
+                            : "border-white/[0.1] bg-[#06070a] text-neutral-300 hover:border-white/[0.2]"
+                        }`}
+                      >
+                        <img
+                          src={p.photoDataUrl}
+                          alt={p.fullName}
+                          className="h-4 w-4 rounded-full object-cover"
+                        />
+                        <span className="max-w-[110px] truncate">{p.fullName}</span>
+                        <span className={`font-mono text-[9px] ${active ? "text-neutral-600" : "text-sky-400"}`}>
+                          {p.idNumber.split("-").pop()}
+                        </span>
+                      </button>
+                    );
+                  })}
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Main Workspace */}
         <div className="grid gap-5 lg:grid-cols-[1fr_320px]">

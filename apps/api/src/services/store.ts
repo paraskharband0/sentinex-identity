@@ -39,7 +39,7 @@ export interface AuditEntry extends VerificationResult {
  */
 export class VerificationStore {
   private sessions = new Map<string, SessionRecord>();
-  private profiles = new Map<string, BiodataProfile>();
+  private profiles = new Map<string, BiodataProfile[]>();
   private audits: AuditEntry[] = [];
   private pgPool: pg.Pool | null = null;
   private redis: Redis | null = null;
@@ -232,21 +232,50 @@ export class VerificationStore {
   }
 
   saveProfile(deviceId: string, input: BiodataProfileInput): BiodataProfile {
+    const year = new Date().getFullYear();
+    const rand = crypto.randomBytes(3).toString("hex").toUpperCase();
+    const idNumber = input.idNumber?.trim() || `STX-${year}-${rand}`;
     const profile: BiodataProfile = {
       ...input,
+      idNumber,
       deviceId,
       enrolledAt: new Date().toISOString(),
     };
-    this.profiles.set(deviceId, profile);
+    const list = this.profiles.get(deviceId) ?? [];
+    const filtered = list.filter((p) => p.idNumber !== idNumber);
+    filtered.unshift(profile);
+    this.profiles.set(deviceId, filtered.slice(0, 100));
     return profile;
   }
 
-  getProfileForDevice(deviceId: string): BiodataProfile | undefined {
-    return this.profiles.get(deviceId);
+  listProfilesForDevice(deviceId: string, query?: string): BiodataProfile[] {
+    const list = this.profiles.get(deviceId) ?? [];
+    const q = query?.trim().toLowerCase();
+    if (!q) return list;
+    return list.filter(
+      (p) =>
+        p.fullName.toLowerCase().includes(q) ||
+        p.idNumber.toLowerCase().includes(q) ||
+        (p.email ?? "").toLowerCase().includes(q)
+    );
   }
 
-  deleteProfileForDevice(deviceId: string): boolean {
-    return this.profiles.delete(deviceId);
+  getProfileForDevice(deviceId: string, idNumber?: string): BiodataProfile | undefined {
+    const list = this.profiles.get(deviceId) ?? [];
+    if (idNumber) {
+      return list.find((p) => p.idNumber === idNumber);
+    }
+    return list[0];
+  }
+
+  deleteProfileForDevice(deviceId: string, idNumber?: string): boolean {
+    if (!idNumber) {
+      return this.profiles.delete(deviceId);
+    }
+    const list = this.profiles.get(deviceId) ?? [];
+    const next = list.filter((p) => p.idNumber !== idNumber);
+    this.profiles.set(deviceId, next);
+    return next.length !== list.length;
   }
 
   async close(): Promise<void> {
