@@ -1838,12 +1838,78 @@ export function VerifyPage({ deviceId, deviceTag, onNavigate }: VerifyPageProps)
             )}
           </div>
 
-          {/* Right Sidebar: Live Telemetry HUD */}
-          <DebugTelemetryHUD
-            metrics={metrics}
-            moireHistory={moireHistory}
-            spoofHistory={spoofHistory}
-          />
+          {/* Right Sidebar: Matched Biodata Details + Live Telemetry HUD */}
+          <div className="flex flex-col gap-4">
+            {(() => {
+              const activeProfile =
+                recognizedMatch?.profile ??
+                enrolledProfiles.find((p) => p.idNumber === selectedProfileId) ??
+                null;
+              if (!activeProfile) return null;
+              const matchScore =
+                recognizedMatch?.profile.idNumber === activeProfile.idNumber
+                  ? recognizedMatch.score
+                  : verdict?.profileMatch?.similarityScore ?? null;
+              return (
+                <section className="overflow-hidden rounded-2xl border border-emerald-500/35 bg-[#0c0e13]">
+                  <div className="flex items-center justify-between border-b border-white/[0.07] bg-[#090a0e] px-4 py-2.5">
+                    <span className="inline-flex items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-widest text-emerald-400">
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      {matchScore !== null ? "Biodata Matched" : "Active Identity"}
+                    </span>
+                    {matchScore !== null && (
+                      <span className="rounded-full border border-emerald-500/35 bg-emerald-500/10 px-2 py-0.5 font-mono text-[9px] font-bold text-emerald-300">
+                        {matchScore}%
+                      </span>
+                    )}
+                  </div>
+                  <div className="p-4">
+                    <div className="flex items-center gap-3">
+                      <img
+                        src={activeProfile.photoDataUrl}
+                        alt={activeProfile.fullName}
+                        className="h-14 w-14 shrink-0 rounded-xl border border-white/[0.12] object-cover"
+                      />
+                      <div className="min-w-0">
+                        <div className="truncate text-sm font-bold text-[#f4f2ed]">
+                          {activeProfile.fullName}
+                        </div>
+                        <div className="truncate font-mono text-[11px] text-sky-400">
+                          {activeProfile.idNumber}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="mt-3 space-y-1.5 border-t border-white/[0.07] pt-3 font-mono text-[10px]">
+                      {activeProfile.dob && (
+                        <div className="flex justify-between">
+                          <span className="text-neutral-500">DOB</span>
+                          <span className="text-neutral-200">{activeProfile.dob}</span>
+                        </div>
+                      )}
+                      {activeProfile.email && (
+                        <div className="flex justify-between gap-2">
+                          <span className="shrink-0 text-neutral-500">Email</span>
+                          <span className="truncate text-neutral-200">{activeProfile.email}</span>
+                        </div>
+                      )}
+                      <div className="flex justify-between">
+                        <span className="text-neutral-500">Enrolled</span>
+                        <span className="text-neutral-300">
+                          {new Date(activeProfile.enrolledAt).toLocaleDateString()}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                </section>
+              );
+            })()}
+
+            <DebugTelemetryHUD
+              metrics={metrics}
+              moireHistory={moireHistory}
+              spoofHistory={spoofHistory}
+            />
+          </div>
         </div>
 
         {/* Live Moment-by-Moment Forensic Activity Feed */}
