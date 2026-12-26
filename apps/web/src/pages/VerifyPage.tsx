@@ -49,6 +49,9 @@ import { OrbCanvas3D } from "../components/OrbCanvas3D";
 
 type Phase =
   | "idle"
+  | "recognizing"
+  | "recognized"
+  | "unrecognized"
   | "initializing"
   | "verifying"
   | "submitting"
@@ -206,6 +209,10 @@ export function VerifyPage({ deviceId, deviceTag, onNavigate }: VerifyPageProps)
   const [showMesh, setShowMesh] = useState(true);
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [enrolledProfiles, setEnrolledProfiles] = useState<BiodataProfile[]>([]);
+  const [recognizedMatch, setRecognizedMatch] = useState<{
+    profile: BiodataProfile;
+    score: number;
+  } | null>(null);
   const enrolledProfilesRef = useRef<BiodataProfile[]>([]);
   useEffect(() => {
     enrolledProfilesRef.current = enrolledProfiles;
@@ -1195,6 +1202,89 @@ export function VerifyPage({ deviceId, deviceTag, onNavigate }: VerifyPageProps)
     }
   }, [captureKeyframe, cleanup, submitSession]);
 
+  const scanAndRecognize = useCallback(async () => {
+    const profiles = enrolledProfilesRef.current;
+    if (profiles.length === 0) {
+      void startVerification();
+      return;
+    }
+
+    cleanup();
+    setVerdict(null);
+    setRecognizedMatch(null);
+    setErrorMsg(null);
+    setPhase("recognizing");
+    setHint("Scanning face against enrolled biodata registry…");
+    pushEvent("info", "SCAN", "Face lookup initiated against biodata registry");
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: "user" },
+        audio: false,
+      });
+      streamRef.current = stream;
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+        await videoRef.current.play();
+      }
+
+      // Brief pause for webcam auto-exposure & centering
+      await new Promise((r) => setTimeout(r, 900));
+
+      const video = videoRef.current;
+      if (!video) throw new Error("Camera unavailable");
+      const c = document.createElement("canvas");
+      c.width = 480;
+      c.height = 360;
+      const ctx = c.getContext("2d");
+      if (!ctx) throw new Error("Canvas unavailable");
+      ctx.drawImage(video, 0, 0, c.width, c.height);
+      const snapUrl = c.toDataURL("image/jpeg", 0.85);
+      const liveDesc = await computeImageDescriptorFromDataUrl(snapUrl);
+
+      // Find best cosine similarity match across all enrolled profiles
+      let best: { profile: BiodataProfile; score: number } | null = null;
+      for (const p of profiles) {
+        if (!p.descriptor?.length) continue;
+        let dot = 0;
+        let nA = 0;
+        let nB = 0;
+        const len = Math.min(liveDesc.length, p.descriptor.length);
+        for (let i = 0; i < len; i++) {
+          dot += liveDesc[i] * p.descriptor[i];
+          nA += liveDesc[i] * liveDesc[i];
+          nB += p.descriptor[i] * p.descriptor[i];
+        }
+        const cos = dot / (Math.sqrt(nA) * Math.sqrt(nB) || 1);
+        const pct = Math.round(Math.max(0, Math.min(100, cos * 100)));
+        if (!best || pct > best.score) {
+          best = { profile: p, score: pct };
+        }
+      }
+
+      cleanup();
+
+      if (best && best.score >= 52) {
+        setSelectedProfileId(best.profile.idNumber);
+        setRecognizedMatch(best);
+        setPhase("recognized");
+        if (soundEnabledRef.current) playChime("step");
+        pushEvent(
+          "ok",
+          "MATCH",
+          `Recognized "${best.profile.fullName}" (${best.profile.idNumber}) — ${best.score}% match`
+        );
+      } else {
+        setPhase("unrecognized");
+        pushEvent("warn", "MATCH", "No enrolled biodata matched this face");
+      }
+    } catch (err) {
+      cleanup();
+      setErrorMsg(err instanceof Error ? err.message : "Face recognition scan failed.");
+      setPhase("error");
+    }
+  }, [cleanup, pushEvent, startVerification]);
+
   return (
     <div className="space-y-5">
       <div className="mx-auto max-w-6xl space-y-5">
@@ -1462,12 +1552,122 @@ export function VerifyPage({ deviceId, deviceTag, onNavigate }: VerifyPageProps)
                         </div>
 
                         <button
-                          onClick={startVerification}
+                          onClick={enrolledProfiles.length > 0 ? scanAndRecognize : startVerification}
                           className="mt-1 inline-flex items-center gap-2 rounded-full bg-[#f4f2ed] px-7 py-2.5 text-xs font-semibold text-[#07080b] transition hover:bg-white"
                         >
                           <Camera className="h-3.5 w-3.5" />
-                          Start Autonomous Verification
+                          {enrolledProfiles.length > 0
+                            ? "Scan Face & Recognize Identity"
+                            : "Start Autonomous Verification"}
                         </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {phase === "recognizing" && (
+                    <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-[#06070a]/55 backdrop-blur-[2px]">
+                      <div className="scan-line pointer-events-none absolute left-[20%] right-[20%] h-[2px] bg-gradient-to-r from-transparent via-sky-400 to-transparent" />
+                      <div className="flex items-center gap-2 rounded-full border border-sky-400/40 bg-[#07080b]/90 px-5 py-2.5 font-mono text-xs text-[#f4f2ed]">
+                        <Loader2 className="h-4 w-4 animate-spin text-sky-400" />
+                        Scanning face against enrolled biodata…
+                      </div>
+                    </div>
+                  )}
+
+                  {phase === "recognized" && recognizedMatch && (
+                    <div className="absolute inset-0 flex items-center justify-center bg-[#06070a]/92 p-6 backdrop-blur-sm">
+                      <div className="w-full max-w-md rounded-2xl border border-emerald-500/40 bg-[#0c0e13] p-6 shadow-2xl">
+                        <div className="flex items-center justify-between border-b border-white/[0.07] pb-3">
+                          <span className="inline-flex items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-widest text-emerald-400">
+                            <CheckCircle2 className="h-3.5 w-3.5" />
+                            Identity Recognized
+                          </span>
+                          <span className="rounded-full border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-0.5 font-mono text-[10px] font-bold text-emerald-300">
+                            {recognizedMatch.score}% MATCH
+                          </span>
+                        </div>
+
+                        <div className="mt-4 flex items-center gap-4">
+                          <img
+                            src={recognizedMatch.profile.photoDataUrl}
+                            alt={recognizedMatch.profile.fullName}
+                            className="h-20 w-20 shrink-0 rounded-xl border border-emerald-500/30 object-cover"
+                          />
+                          <div className="min-w-0 space-y-1">
+                            <div className="truncate text-lg font-bold text-[#f4f2ed]">
+                              {recognizedMatch.profile.fullName}
+                            </div>
+                            <div className="font-mono text-xs text-sky-400">
+                              {recognizedMatch.profile.idNumber}
+                            </div>
+                            {recognizedMatch.profile.email && (
+                              <div className="truncate font-mono text-[10px] text-neutral-400">
+                                {recognizedMatch.profile.email}
+                              </div>
+                            )}
+                            {recognizedMatch.profile.dob && (
+                              <div className="font-mono text-[10px] text-neutral-500">
+                                DOB: {recognizedMatch.profile.dob}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+
+                        <p className="mt-4 text-[11px] text-neutral-400">
+                          Profile matched from the server registry. Confirm below
+                          to begin the 4-step live biometric verification test.
+                        </p>
+
+                        <div className="mt-5 flex items-center gap-2">
+                          <button
+                            onClick={scanAndRecognize}
+                            className="rounded-full border border-white/[0.14] bg-white/[0.04] px-4 py-2 text-xs font-medium text-neutral-200 hover:bg-white/[0.09]"
+                          >
+                            Not You? Rescan
+                          </button>
+                          <button
+                            onClick={startVerification}
+                            className="flex-1 rounded-full bg-[#f4f2ed] px-5 py-2 text-xs font-semibold text-[#07080b] transition hover:bg-white"
+                          >
+                            Start Liveness Test →
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {phase === "unrecognized" && (
+                    <div className="absolute inset-0 flex items-center justify-center bg-[#06070a]/92 p-6 backdrop-blur-sm">
+                      <div className="w-full max-w-md rounded-2xl border border-amber-500/40 bg-[#0c0e13] p-6 text-center shadow-2xl">
+                        <AlertCircle className="mx-auto h-9 w-9 text-amber-400" />
+                        <h3 className="mt-3 text-lg font-bold text-[#f4f2ed]">
+                          No Matching Biodata Found
+                        </h3>
+                        <p className="mt-1.5 text-xs text-neutral-400">
+                          We couldn&apos;t match your face to an enrolled profile on
+                          this device. Register your biodata first or continue as
+                          a guest.
+                        </p>
+                        <div className="mt-5 flex flex-wrap justify-center gap-2">
+                          <button
+                            onClick={scanAndRecognize}
+                            className="rounded-full border border-white/[0.14] bg-white/[0.04] px-4 py-2 text-xs text-neutral-200 hover:bg-white/[0.09]"
+                          >
+                            Rescan
+                          </button>
+                          <button
+                            onClick={() => onNavigate("/enroll")}
+                            className="rounded-full border border-sky-500/35 bg-sky-500/10 px-4 py-2 text-xs font-medium text-sky-300 hover:bg-sky-500/20"
+                          >
+                            Enroll Biodata
+                          </button>
+                          <button
+                            onClick={startVerification}
+                            className="rounded-full bg-[#f4f2ed] px-4 py-2 text-xs font-semibold text-[#07080b] hover:bg-white"
+                          >
+                            Continue Test
+                          </button>
+                        </div>
                       </div>
                     </div>
                   )}
