@@ -299,6 +299,31 @@ const saveProfileHandler = async (request: FastifyRequest, reply: FastifyReply) 
       details: parsed.error.flatten(),
     });
   }
+  // Anti-Sybil / Duplicate-ID Scammer Guard:
+  // Blocks registering multiple IDs with the same face or email on this device.
+  const duplicate = store.findDuplicateIdentity(
+    deviceId,
+    parsed.data.descriptor,
+    parsed.data.email
+  );
+  if (duplicate) {
+    return reply.code(409).send({
+      error:
+        duplicate.kind === "FACE"
+          ? "DUPLICATE_IDENTITY_BLOCKED"
+          : "DUPLICATE_EMAIL_BLOCKED",
+      message:
+        duplicate.kind === "FACE"
+          ? `This face is already registered (${duplicate.similarityPct}% match) under "${duplicate.existing.fullName}" (${duplicate.existing.idNumber}). Multiple IDs are blocked.`
+          : `This email is already registered under "${duplicate.existing.fullName}" (${duplicate.existing.idNumber}). Multiple IDs are blocked.`,
+      existingName: duplicate.existing.fullName,
+      existingId: duplicate.existing.idNumber,
+      existingPhotoDataUrl: duplicate.existing.photoDataUrl,
+      similarityScore: duplicate.similarityPct,
+      kind: duplicate.kind,
+    });
+  }
+
   const saved = store.saveProfile(deviceId, parsed.data);
   return reply.code(201).send({ profile: saved });
 };

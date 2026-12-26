@@ -6,6 +6,8 @@ import {
   Lock,
   RefreshCw,
   Search,
+  ShieldAlert,
+  ShieldCheck,
   Trash2,
   Upload,
   UserCheck,
@@ -47,6 +49,13 @@ export function EnrollPage({ deviceId, deviceTag, onNavigate }: EnrollPageProps)
   const [cameraOpen, setCameraOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [fraudAlert, setFraudAlert] = useState<{
+    kind: "FACE" | "EMAIL";
+    message: string;
+    existingName: string;
+    existingId: string;
+    similarityScore: number;
+  } | null>(null);
 
   const stopCamera = useCallback(() => {
     streamRef.current?.getTracks().forEach((t) => t.stop());
@@ -131,6 +140,7 @@ export function EnrollPage({ deviceId, deviceTag, onNavigate }: EnrollPageProps)
     }
     setSaving(true);
     setStatusMsg(null);
+    setFraudAlert(null);
     try {
       const descriptor = await computeImageDescriptorFromDataUrl(photoDataUrl);
       const res = await fetch("/api/profile", {
@@ -148,6 +158,17 @@ export function EnrollPage({ deviceId, deviceTag, onNavigate }: EnrollPageProps)
           descriptor,
         }),
       });
+      if (res.status === 409) {
+        const err = (await res.json()) as {
+          kind: "FACE" | "EMAIL";
+          message: string;
+          existingName: string;
+          existingId: string;
+          similarityScore: number;
+        };
+        setFraudAlert(err);
+        return;
+      }
       if (!res.ok) throw new Error("Failed to save profile on server.");
       const data = (await res.json()) as { profile: BiodataProfile };
       setProfiles((prev) => [
@@ -221,11 +242,17 @@ export function EnrollPage({ deviceId, deviceTag, onNavigate }: EnrollPageProps)
       <div className="grid gap-5 lg:grid-cols-[1.05fr_0.95fr]">
         {/* Enrollment Form */}
         <form onSubmit={saveProfile} className="surface-3d space-y-4 rounded-2xl p-6">
-          <div className="flex items-center gap-2 border-b border-white/[0.07] pb-3">
-            <UserCheck className="h-4 w-4 text-sky-400" />
-            <h2 className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#f4f2ed]">
-              Enroll New Person
-            </h2>
+          <div className="flex items-center justify-between gap-2 border-b border-white/[0.07] pb-3">
+            <div className="flex items-center gap-2">
+              <UserCheck className="h-4 w-4 text-sky-400" />
+              <h2 className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#f4f2ed]">
+                Enroll New Person
+              </h2>
+            </div>
+            <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 font-mono text-[9px] text-emerald-300">
+              <ShieldCheck className="h-3 w-3" />
+              Anti-Duplicate Guard ON
+            </span>
           </div>
 
           <div className="grid gap-3 sm:grid-cols-2">
@@ -336,6 +363,27 @@ export function EnrollPage({ deviceId, deviceTag, onNavigate }: EnrollPageProps)
               </div>
             )}
           </div>
+
+          {fraudAlert && (
+            <div className="rounded-xl border border-rose-500/45 bg-rose-500/10 p-3.5">
+              <div className="flex items-start gap-2.5">
+                <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-rose-400" />
+                <div className="space-y-1 text-xs">
+                  <div className="font-mono text-[10px] font-bold uppercase tracking-wider text-rose-300">
+                    {fraudAlert.kind === "FACE"
+                      ? `Duplicate Face Blocked (${fraudAlert.similarityScore}% Match)`
+                      : "Duplicate Email Blocked"}
+                  </div>
+                  <p className="text-[11px] leading-relaxed text-neutral-200">
+                    {fraudAlert.message}
+                  </p>
+                  <p className="font-mono text-[10px] text-sky-300">
+                    Existing Record: {fraudAlert.existingName} · {fraudAlert.existingId}
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
 
           {statusMsg && (
             <p className="rounded-lg border border-white/[0.08] bg-[#06070a] px-3 py-2 font-mono text-[11px] text-sky-300">

@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { Redis } from "ioredis";
 import pg from "pg";
+import { computeCosineSimilarity } from "./modelEngine.js";
 import type {
   BiodataProfile,
   BiodataProfileInput,
@@ -229,6 +230,34 @@ export class VerificationStore {
     return this.audits.find(
       (a) => a.sessionId === sessionId && a.deviceId === deviceId
     );
+  }
+
+  findDuplicateIdentity(
+    deviceId: string,
+    descriptor: number[],
+    email?: string
+  ): {
+    kind: "FACE" | "EMAIL";
+    existing: BiodataProfile;
+    similarityPct: number;
+  } | null {
+    const list = this.profiles.get(deviceId) ?? [];
+    const normEmail = email?.trim().toLowerCase();
+
+    for (const existing of list) {
+      if (normEmail && existing.email && existing.email.toLowerCase() === normEmail) {
+        return { kind: "EMAIL", existing, similarityPct: 100 };
+      }
+      if (descriptor.length >= 16 && existing.descriptor.length >= 16) {
+        const sim = computeCosineSimilarity(existing.descriptor, descriptor);
+        const pct = Math.round(Math.max(0, Math.min(100, ((sim + 0.15) / 1.15) * 100)));
+        // High face-descriptor match blocks creating a second ID with the same person
+        if (pct >= 82) {
+          return { kind: "FACE", existing, similarityPct: pct };
+        }
+      }
+    }
+    return null;
   }
 
   saveProfile(deviceId: string, input: BiodataProfileInput): BiodataProfile {
