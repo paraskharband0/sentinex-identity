@@ -56,18 +56,6 @@ export function OrbCanvas3D({
     const tris = CANONICAL_FACE_TRIANGLES;
 
     let raf = 0;
-    let mx = 0;
-    let my = 0;
-    let tx = 0;
-    let ty = 0;
-
-    const onMove = (e: MouseEvent) => {
-      const rect = canvas.getBoundingClientRect();
-      tx = ((e.clientX - rect.left) / Math.max(1, rect.width) - 0.5) * 0.65;
-      ty = ((e.clientY - rect.top) / Math.max(1, rect.height) - 0.5) * 0.35;
-    };
-    window.addEventListener("mousemove", onMove);
-
     const start = performance.now();
 
     const draw = (now: number) => {
@@ -176,11 +164,9 @@ export function OrbCanvas3D({
 
       ctx.restore();
 
-      // 4) Smooth 3D head pose rotation + cursor parallax
-      mx += (tx - mx) * 0.06;
-      my += (ty - my) * 0.06;
-      const rotY = Math.sin(t * 0.55) * 0.42 + mx;
-      const rotX = -0.04 + Math.sin(t * 0.35) * 0.08 + my;
+      // 4) Smooth autonomous left-to-right / right-to-left rotation only
+      const rotY = Math.sin(t * 0.55) * 0.44;
+      const rotX = 0;
       const cosY = Math.cos(rotY);
       const sinY = Math.sin(rotY);
       const cosX = Math.cos(rotX);
@@ -456,7 +442,6 @@ export function OrbCanvas3D({
     raf = requestAnimationFrame(draw);
     return () => {
       cancelAnimationFrame(raf);
-      window.removeEventListener("mousemove", onMove);
     };
   }, [height]);
 
