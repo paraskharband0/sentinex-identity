@@ -121,7 +121,12 @@ export function evaluateVerification(
     }
   }
 
-  if (duplicateKeyframes > 0 || physics.duplicateHashes > 5) {
+  const duplicateRatio =
+    session.telemetry.length > 0
+      ? physics.duplicateHashes / session.telemetry.length
+      : 0;
+  // Require duplicate uploaded keyframes OR a sustained frozen-feed ratio (>65% identical dHashes)
+  if (duplicateKeyframes > 0 || (physics.duplicateHashes > 25 && duplicateRatio > 0.65)) {
     integrityScore -= 45;
     reasonCodes.push("DUPLICATE_FRAME_REPLAY");
   }
