@@ -122,8 +122,35 @@ export const SubmitVerificationSchema = z.object({
     passiveMode: z.enum(["onnx-webgpu", "onnx-wasm", "dsp-heuristic"]),
   }),
   keyframes: z.array(KeyframeSubmissionSchema).min(1).max(6),
+  liveDescriptor: z.array(z.number()).max(1024).optional(),
   clientDigest: z.string().min(16),
 });
+
+export const BiodataProfileInputSchema = z.object({
+  fullName: z.string().min(2).max(120),
+  dob: z.string().min(4).max(32).optional().default(""),
+  idNumber: z.string().min(2).max(64),
+  email: z.string().email().or(z.literal("")).optional().default(""),
+  photoDataUrl: z.string().startsWith("data:image/"),
+  descriptor: z.array(z.number()).min(16).max(1024),
+});
+
+export type BiodataProfileInput = z.infer<typeof BiodataProfileInputSchema>;
+
+export interface BiodataProfile extends BiodataProfileInput {
+  deviceId: string;
+  enrolledAt: string;
+}
+
+export interface ProfileMatchResult {
+  enrolledName: string;
+  idNumber: string;
+  referencePhotoDataUrl: string;
+  livePhotoDataUrl: string;
+  similarityScore: number; // 0..100
+  matched: boolean;
+  engine: "perceptual-descriptor" | "arcface-onnx";
+}
 
 export type SubmitVerificationRequest = z.infer<typeof SubmitVerificationSchema>;
 
@@ -159,6 +186,7 @@ export interface VerificationResult {
   confidence: number; // 0..100
   reasonCodes: ReasonCode[];
   signals: VerificationSignalBreakdown;
+  profileMatch?: ProfileMatchResult | null;
   evaluatedAt: string;
   serverEngine: {
     arcfaceLoaded: boolean;

@@ -5,6 +5,7 @@ import { useRouter } from "./core/router";
 import { Navbar } from "./components/Navbar";
 import { SentinexLogo } from "./components/SentinexLogo";
 import { HomePage } from "./pages/HomePage";
+import { EnrollPage } from "./pages/EnrollPage";
 import { VerifyPage } from "./pages/VerifyPage";
 import { ForensicsPage } from "./pages/ForensicsPage";
 import { HistoryPage } from "./pages/HistoryPage";
@@ -54,6 +55,13 @@ export default function App() {
       <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6 lg:px-8">
         {path === "/" && (
           <HomePage
+            deviceId={deviceIdRef.current}
+            deviceTag={deviceTag}
+            onNavigate={navigate}
+          />
+        )}
+        {path === "/enroll" && (
+          <EnrollPage
             deviceId={deviceIdRef.current}
             deviceTag={deviceTag}
             onNavigate={navigate}

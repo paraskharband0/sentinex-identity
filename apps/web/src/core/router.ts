@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 
 export type RoutePath =
   | "/"
+  | "/enroll"
   | "/verify"
   | "/forensics"
   | "/history"
@@ -9,6 +10,7 @@ export type RoutePath =
 
 const VALID_ROUTES: RoutePath[] = [
   "/",
+  "/enroll",
   "/verify",
   "/forensics",
   "/history",

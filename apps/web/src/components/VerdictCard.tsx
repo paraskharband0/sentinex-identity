@@ -209,6 +209,75 @@ export function VerdictCard({
       </div>
 
       <div className="space-y-5 p-6">
+        {/* Side-by-Side Enrolled Biodata vs Live Capture Comparison */}
+        {result.profileMatch && (
+          <div className="rounded-2xl border border-white/[0.1] bg-[#06070a] p-4">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.07] pb-2.5">
+              <div>
+                <div className="font-mono text-[10px] uppercase tracking-widest text-sky-400">
+                  Side-by-Side Identity Comparison
+                </div>
+                <div className="mt-0.5 text-xs font-semibold text-[#f4f2ed]">
+                  {result.profileMatch.enrolledName}{" "}
+                  <span className="font-mono text-[10px] font-normal text-neutral-400">
+                    ({result.profileMatch.idNumber})
+                  </span>
+                </div>
+              </div>
+              <span
+                className={`rounded-full border px-3 py-1 font-mono text-[10px] font-semibold ${
+                  result.profileMatch.matched
+                    ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-300"
+                    : "border-rose-500/40 bg-rose-500/10 text-rose-300"
+                }`}
+              >
+                {result.profileMatch.similarityScore}% ·{" "}
+                {result.profileMatch.matched ? "MATCH" : "MISMATCH"}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 items-center gap-3 sm:grid-cols-[1fr_auto_1fr]">
+              <div className="overflow-hidden rounded-xl border border-white/[0.08] bg-[#0c0e13]">
+                <img
+                  src={result.profileMatch.referencePhotoDataUrl}
+                  alt="Enrolled Reference"
+                  className="aspect-[4/3] w-full object-cover"
+                />
+                <div className="border-t border-white/[0.06] px-2.5 py-1.5 font-mono text-[9px] uppercase text-neutral-400">
+                  Enrolled Biodata Photo (Server)
+                </div>
+              </div>
+
+              <div className="flex flex-col items-center justify-center px-2 py-1 text-center font-mono">
+                <div
+                  className={`text-2xl font-bold tabular-nums ${
+                    result.profileMatch.matched ? "text-emerald-400" : "text-rose-400"
+                  }`}
+                >
+                  {result.profileMatch.similarityScore}%
+                </div>
+                <div className="text-[9px] uppercase tracking-wider text-neutral-500">
+                  Cosine Similarity
+                </div>
+                <div className="mt-1 rounded border border-white/[0.08] bg-white/[0.03] px-1.5 py-0.5 text-[8px] uppercase text-neutral-400">
+                  {result.profileMatch.engine}
+                </div>
+              </div>
+
+              <div className="overflow-hidden rounded-xl border border-white/[0.08] bg-[#0c0e13]">
+                <img
+                  src={result.profileMatch.livePhotoDataUrl}
+                  alt="Live Studio Capture"
+                  className="aspect-[4/3] w-full -scale-x-100 object-cover"
+                />
+                <div className="border-t border-white/[0.06] px-2.5 py-1.5 font-mono text-[9px] uppercase text-neutral-400">
+                  Live Studio Capture
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* Plain-English Rejection / Review Explanation Panel */}
         <div
           className={`rounded-xl border p-4 ${

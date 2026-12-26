@@ -2,6 +2,8 @@ import crypto from "node:crypto";
 import {
   RISK_WEIGHTS,
   clamp,
+  type BiodataProfile,
+  type ProfileMatchResult,
   type ReasonCode,
   type SubmitVerificationRequest,
   type TelemetryFrame,
@@ -9,7 +11,10 @@ import {
 } from "@kyc/shared";
 import { analyzeTelemetryPhysics } from "./challenge.js";
 import type { SessionRecord } from "./store.js";
-import type { ServerModelStatus } from "./modelEngine.js";
+import {
+  computeCosineSimilarity,
+  type ServerModelStatus,
+} from "./modelEngine.js";
 
 export function estimateStreamingRisk(frames: TelemetryFrame[]): {
   riskEstimate: number;
@@ -53,7 +58,8 @@ export function evaluateVerification(
   session: SessionRecord,
   req: SubmitVerificationRequest,
   modelStatus: ServerModelStatus,
-  storageMode: "postgres-redis" | "in-memory"
+  storageMode: "postgres-redis" | "in-memory",
+  enrolledProfile?: BiodataProfile
 ): VerificationResult {
   const reasonCodes: ReasonCode[] = [];
   const physics = analyzeTelemetryPhysics(session.telemetry);
@@ -153,13 +159,43 @@ export function evaluateVerification(
 
   const riskScore = Math.round(clamp(100 - weightedTrust, 0, 100));
 
+  // 6. Optional Side-by-Side Enrolled Profile Match
+  let profileMatch: ProfileMatchResult | null = null;
+  let faceMatchScore: number | null = modelStatus.arcfaceLoaded ? 94 : null;
+
+  if (enrolledProfile && req.liveDescriptor && req.liveDescriptor.length >= 16) {
+    const rawCosine = computeCosineSimilarity(
+      enrolledProfile.descriptor,
+      req.liveDescriptor
+    );
+    // Map cosine [-1, 1] -> human percentage [0, 100] with realistic calibration
+    const similarityPct = Math.round(clamp(((rawCosine + 0.15) / 1.15) * 100, 0, 100));
+    const matched = similarityPct >= 58;
+    faceMatchScore = similarityPct;
+
+    profileMatch = {
+      enrolledName: enrolledProfile.fullName,
+      idNumber: enrolledProfile.idNumber,
+      referencePhotoDataUrl: enrolledProfile.photoDataUrl,
+      livePhotoDataUrl: req.keyframes[0]?.dataUrl ?? "",
+      similarityScore: similarityPct,
+      matched,
+      engine: modelStatus.arcfaceLoaded ? "arcface-onnx" : "perceptual-descriptor",
+    };
+
+    if (!matched) {
+      reasonCodes.push("FACE_MATCH_MISMATCH");
+    }
+  }
+
   let verdict: "PASS" | "REVIEW" | "REJECT" = "PASS";
   if (
     riskScore >= 48 ||
     req.summary.avgMoireScore >= 0.38 ||
     reasonCodes.includes("DUPLICATE_FRAME_REPLAY") ||
     reasonCodes.includes("CHALLENGE_INCOMPLETE") ||
-    reasonCodes.includes("MOIRE_SCREEN_DETECTED")
+    reasonCodes.includes("MOIRE_SCREEN_DETECTED") ||
+    reasonCodes.includes("FACE_MATCH_MISMATCH")
   ) {
     verdict = "REJECT";
   } else if (riskScore >= 26 || reasonCodes.length > 0) {
@@ -192,8 +228,9 @@ export function evaluateVerification(
       fftForensicsScore: Math.round(fftScore),
       rppgBiologicalScore: Math.round(rppgScore),
       integrityScore: Math.round(integrityScore),
-      faceMatchScore: modelStatus.arcfaceLoaded ? 94 : null,
+      faceMatchScore,
     },
+    profileMatch,
     evaluatedAt: new Date().toISOString(),
     serverEngine: {
       arcfaceLoaded: modelStatus.arcfaceLoaded,

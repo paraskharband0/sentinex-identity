@@ -27,6 +27,7 @@ import { extractHeadPoseFromMatrix } from "../core/headPose";
 import { ActiveChallengeEngine } from "../core/challengeEngine";
 import { PassiveAntiSpoofEngine } from "../core/antiSpoof";
 import { sha256Hex } from "../core/crypto";
+import { computeImageDescriptorFromDataUrl } from "../core/descriptor";
 import { playChime } from "../core/device";
 import type { RoutePath } from "../core/router";
 import { FaceOvalOverlay } from "../components/FaceOvalOverlay";
@@ -351,6 +352,15 @@ export function VerifyPage({ deviceId, deviceTag, onNavigate }: VerifyPageProps)
       (st.sumPassive / denom).toFixed(4),
     ].join("|");
     const clientDigest = await sha256Hex(digestPayload);
+    let liveDescriptor: number[] | undefined;
+    try {
+      const firstFrame = st.keyframes[0]?.dataUrl;
+      if (firstFrame) {
+        liveDescriptor = await computeImageDescriptorFromDataUrl(firstFrame);
+      }
+    } catch {
+      liveDescriptor = undefined;
+    }
 
     try {
       const res = await fetch(`/api/sessions/${session.sessionId}/submit`, {
@@ -379,6 +389,7 @@ export function VerifyPage({ deviceId, deviceTag, onNavigate }: VerifyPageProps)
             passiveMode: antiSpoofRef.current.getMode(),
           },
           keyframes: st.keyframes.slice(0, 6),
+          liveDescriptor,
           clientDigest,
         }),
       });

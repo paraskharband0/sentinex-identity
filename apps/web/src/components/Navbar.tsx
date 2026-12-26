@@ -6,6 +6,7 @@ import {
   LayoutGrid,
   Lock,
   ScanFace,
+  UserCheck,
 } from "lucide-react";
 import type { RoutePath } from "../core/router";
 import { SentinexLogo } from "./SentinexLogo";
@@ -19,6 +20,7 @@ interface NavbarProps {
 
 const TABS: { path: RoutePath; label: string; icon: typeof LayoutGrid }[] = [
   { path: "/", label: "Overview", icon: LayoutGrid },
+  { path: "/enroll", label: "Biodata", icon: UserCheck },
   { path: "/verify", label: "Live Studio", icon: ScanFace },
   { path: "/forensics", label: "CV Lab", icon: ImageIcon },
   { path: "/history", label: "Audit Log", icon: History },

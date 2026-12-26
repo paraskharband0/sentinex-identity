@@ -2,6 +2,8 @@ import crypto from "node:crypto";
 import { Redis } from "ioredis";
 import pg from "pg";
 import type {
+  BiodataProfile,
+  BiodataProfileInput,
   ChallengeStep,
   ChallengeType,
   TelemetryFrame,
@@ -37,6 +39,7 @@ export interface AuditEntry extends VerificationResult {
  */
 export class VerificationStore {
   private sessions = new Map<string, SessionRecord>();
+  private profiles = new Map<string, BiodataProfile>();
   private audits: AuditEntry[] = [];
   private pgPool: pg.Pool | null = null;
   private redis: Redis | null = null;
@@ -226,6 +229,24 @@ export class VerificationStore {
     return this.audits.find(
       (a) => a.sessionId === sessionId && a.deviceId === deviceId
     );
+  }
+
+  saveProfile(deviceId: string, input: BiodataProfileInput): BiodataProfile {
+    const profile: BiodataProfile = {
+      ...input,
+      deviceId,
+      enrolledAt: new Date().toISOString(),
+    };
+    this.profiles.set(deviceId, profile);
+    return profile;
+  }
+
+  getProfileForDevice(deviceId: string): BiodataProfile | undefined {
+    return this.profiles.get(deviceId);
+  }
+
+  deleteProfileForDevice(deviceId: string): boolean {
+    return this.profiles.delete(deviceId);
   }
 
   async close(): Promise<void> {

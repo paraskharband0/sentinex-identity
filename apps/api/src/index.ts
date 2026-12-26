@@ -5,6 +5,7 @@ import cors from "@fastify/cors";
 import rateLimit from "@fastify/rate-limit";
 import websocket from "@fastify/websocket";
 import {
+  BiodataProfileInputSchema,
   SubmitVerificationSchema,
   TelemetryFrameSchema,
   type CreateSessionResponse,
@@ -220,7 +221,14 @@ const submitHandler = async (request: FastifyRequest, reply: FastifyReply) => {
     });
   }
 
-  const result = evaluateVerification(session, body, modelStatus, store.mode);
+  const enrolledProfile = store.getProfileForDevice(deviceId);
+  const result = evaluateVerification(
+    session,
+    body,
+    modelStatus,
+    store.mode,
+    enrolledProfile
+  );
   store.completeSession(session.sessionId);
   store.saveAudit({
     ...result,
@@ -278,12 +286,43 @@ const faceMatchHandler = async (request: FastifyRequest) => {
   );
 };
 
+const saveProfileHandler = async (request: FastifyRequest, reply: FastifyReply) => {
+  const deviceId = getDeviceIdFromRequest(request);
+  if (!deviceId) return reply.code(400).send({ error: "MISSING_DEVICE_ID" });
+  const parsed = BiodataProfileInputSchema.safeParse(request.body);
+  if (!parsed.success) {
+    return reply.code(400).send({
+      error: "VALIDATION_ERROR",
+      details: parsed.error.flatten(),
+    });
+  }
+  const saved = store.saveProfile(deviceId, parsed.data);
+  return reply.code(201).send({ profile: saved });
+};
+
+const getProfileHandler = async (request: FastifyRequest, reply: FastifyReply) => {
+  const deviceId = getDeviceIdFromRequest(request);
+  if (!deviceId) return reply.code(400).send({ error: "MISSING_DEVICE_ID" });
+  const profile = store.getProfileForDevice(deviceId) ?? null;
+  return { profile };
+};
+
+const deleteProfileHandler = async (request: FastifyRequest, reply: FastifyReply) => {
+  const deviceId = getDeviceIdFromRequest(request);
+  if (!deviceId) return reply.code(400).send({ error: "MISSING_DEVICE_ID" });
+  const removed = store.deleteProfileForDevice(deviceId);
+  return { deleted: removed };
+};
+
 // Mount on root paths
 app.get("/health", healthHandler);
 app.post("/sessions", createSessionHandler);
 app.get("/sessions/:id/stream", { websocket: true }, streamHandler);
 app.post("/sessions/:id/submit", submitHandler);
 app.post("/verify/match", faceMatchHandler);
+app.post("/profile", saveProfileHandler);
+app.get("/profile", getProfileHandler);
+app.delete("/profile", deleteProfileHandler);
 app.get("/audit", listAuditHandler);
 app.delete("/audit", clearAuditHandler);
 app.get("/sessions/:id/audit", getAuditByIdHandler);
@@ -294,6 +333,9 @@ app.post("/api/sessions", createSessionHandler);
 app.get("/ws/sessions/:id/stream", { websocket: true }, streamHandler);
 app.post("/api/sessions/:id/submit", submitHandler);
 app.post("/api/verify/match", faceMatchHandler);
+app.post("/api/profile", saveProfileHandler);
+app.get("/api/profile", getProfileHandler);
+app.delete("/api/profile", deleteProfileHandler);
 app.get("/api/audit", listAuditHandler);
 app.delete("/api/audit", clearAuditHandler);
 app.get("/api/sessions/:id/audit", getAuditByIdHandler);
