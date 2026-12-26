@@ -1,0 +1,75 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: dark;
+}
+
+body {
+  font-family: "DM Sans", "Inter", system-ui, -apple-system, sans-serif;
+  background-color: #07080b;
+  color: #f4f2ed;
+  min-height: 100vh;
+}
+
+.font-mono {
+  font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.hud-grid {
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.025) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
+  background-size: 40px 40px;
+}
+
+/* Monochrome forensic instrumentation cards */
+.surface-3d,
+.card-3d {
+  background-color: #0c0e13;
+  border: 1px solid rgba(255, 255, 255, 0.075);
+}
+
+.card-3d {
+  transition: border-color 0.22s ease, background-color 0.22s ease;
+}
+
+.card-3d:hover {
+  border-color: rgba(255, 255, 255, 0.16);
+  background-color: #10131a;
+}
+
+@keyframes scanSweep {
+  0% { top: 12%; opacity: 0.2; }
+  50% { top: 84%; opacity: 0.85; }
+  100% { top: 12%; opacity: 0.2; }
+}
+
+.scan-line {
+  animation: scanSweep 2.6s ease-in-out infinite;
+}
+
+@keyframes introFadeOut {
+  0% { opacity: 1; }
+  100% { opacity: 0; pointer-events: none; }
+}
+
+.intro-exit {
+  animation: introFadeOut 0.4s ease forwards;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #07080b;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.14);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.28);
+}

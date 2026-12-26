@@ -1,0 +1,22 @@
+{
+  "name": "kyc-liveness-engine",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Real-Time Deepfake & Liveness Verification Engine (MediaPipe + ONNX Runtime Web + OpenCV/FFT + rPPG + Node.js Fastify + PostgreSQL/pgvector)",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev:api": "npm run dev --workspace=@kyc/api",
+    "dev:web": "npm run dev --workspace=@kyc/web",
+    "build": "npm run build --workspace=@kyc/shared && npm run build --workspace=@kyc/api && npm run build --workspace=@kyc/web",
+    "start": "node apps/api/dist/index.js",
+    "typecheck": "npm run typecheck --workspace=@kyc/shared && npm run typecheck --workspace=@kyc/api && npm run typecheck --workspace=@kyc/web",
+    "db:up": "docker compose up -d",
+    "db:down": "docker compose down"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}
