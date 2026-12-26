@@ -7,7 +7,7 @@ An enterprise-grade, zero-video biometric KYC & anti-spoofing platform built wit
 ## Core Architecture
 
 - **Frontend (`apps/web`) — React + TypeScript + Vite + Tailwind CSS**
-  - **Overview (`/`):** Enterprise landing page with real-time 3D Fibonacci sphere LiDAR visualizer (`OrbCanvas3D`), standards strip, 6-engine fusion breakdown, industry solutions, and interactive SDK snippet tabs.
+  - **Overview (`/`):** Enterprise landing page with a real-time 60 FPS **468-point canonical 3D holographic face HUD** (`OrbCanvas3D`, powered by MediaPipe's official 468-vertex / 898-triangle model), standards strip, 6-engine fusion breakdown, industry solutions, and interactive SDK snippet tabs.
   - **Biodata & Identity Registry (`/enroll`):**
     - Enroll profiles with webcam or uploaded reference photo, auto-generated **`STX-YYYY-XXXXXX`** IDs, and searchable registry (`GET /api/profiles?q=...`).
     - **Anti-Sybil Duplicate Guard** blocking duplicate faces (`>= 84%` cosine similarity) and duplicate emails (`409 Conflict`).
