@@ -12,7 +12,10 @@ import {
   type WsServerMessage,
 } from "@kyc/shared";
 import { generateChallenges } from "./services/challenge.js";
-import { inspectServerModels } from "./services/modelEngine.js";
+import {
+  evaluateFaceMatchStatus,
+  inspectServerModels,
+} from "./services/modelEngine.js";
 import { estimateStreamingRisk, evaluateVerification } from "./services/riskEngine.js";
 import { VerificationStore } from "./services/store.js";
 
@@ -263,11 +266,24 @@ const getAuditByIdHandler = async (request: FastifyRequest, reply: FastifyReply)
   return entry;
 };
 
+const faceMatchHandler = async (request: FastifyRequest) => {
+  const body = (request.body ?? {}) as {
+    referenceEmbedding?: number[];
+    liveEmbedding?: number[];
+  };
+  return evaluateFaceMatchStatus(
+    modelStatus,
+    body.referenceEmbedding,
+    body.liveEmbedding
+  );
+};
+
 // Mount on root paths
 app.get("/health", healthHandler);
 app.post("/sessions", createSessionHandler);
 app.get("/sessions/:id/stream", { websocket: true }, streamHandler);
 app.post("/sessions/:id/submit", submitHandler);
+app.post("/verify/match", faceMatchHandler);
 app.get("/audit", listAuditHandler);
 app.delete("/audit", clearAuditHandler);
 app.get("/sessions/:id/audit", getAuditByIdHandler);
@@ -277,6 +293,7 @@ app.get("/api/health", healthHandler);
 app.post("/api/sessions", createSessionHandler);
 app.get("/ws/sessions/:id/stream", { websocket: true }, streamHandler);
 app.post("/api/sessions/:id/submit", submitHandler);
+app.post("/api/verify/match", faceMatchHandler);
 app.get("/api/audit", listAuditHandler);
 app.delete("/api/audit", clearAuditHandler);
 app.get("/api/sessions/:id/audit", getAuditByIdHandler);

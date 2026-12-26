@@ -357,6 +357,65 @@ export function ForensicsPage() {
           </div>
         )}
       </section>
+
+      {/* Neural Models & Face-to-ID Readiness */}
+      <section className="surface-3d rounded-2xl p-5">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.07] pb-3">
+          <div>
+            <span className="font-mono text-[10px] uppercase tracking-widest text-sky-400">
+              ONNX Runtime · Neural Pipeline
+            </span>
+            <h2 className="mt-0.5 text-sm font-semibold text-[#f4f2ed]">
+              Neural Anti-Spoofing &amp; Face-to-ID Matching
+            </h2>
+          </div>
+          <span className="rounded-full border border-white/[0.1] bg-white/[0.03] px-2.5 py-1 font-mono text-[10px] text-slate-300">
+            Endpoint: POST /api/verify/match
+          </span>
+        </div>
+
+        <div className="grid gap-3 md:grid-cols-2">
+          <div className="rounded-xl border border-white/[0.07] bg-[#06070a] p-4">
+            <div className="flex items-center justify-between">
+              <span className="font-mono text-xs font-semibold text-[#f4f2ed]">
+                minifasnet_v2.onnx
+              </span>
+              <span className="rounded border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 font-mono text-[9px] text-sky-300">
+                CLIENT · WEBGPU/WASM
+              </span>
+            </div>
+            <p className="mt-2 text-[11px] leading-relaxed text-slate-400">
+              Real 1×3×80×80 BGR CHW tensor inference is wired in{" "}
+              <code className="font-mono text-slate-200">antiSpoof.ts</code>.
+              Drop the model file into{" "}
+              <code className="font-mono text-sky-300">
+                apps/web/public/models/minifasnet_v2.onnx
+              </code>{" "}
+              to activate neural anti-spoofing automatically.
+            </p>
+          </div>
+
+          <div className="rounded-xl border border-white/[0.07] bg-[#06070a] p-4">
+            <div className="flex items-center justify-between">
+              <span className="font-mono text-xs font-semibold text-[#f4f2ed]">
+                arcface_r50.onnx
+              </span>
+              <span className="rounded border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 font-mono text-[9px] text-emerald-300">
+                SERVER · PGVECTOR 512-D
+              </span>
+            </div>
+            <p className="mt-2 text-[11px] leading-relaxed text-slate-400">
+              Cosine similarity matcher (<code className="font-mono text-slate-200">computeCosineSimilarity</code>) is live at{" "}
+              <code className="font-mono text-slate-200">POST /api/verify/match</code>.
+              Drop{" "}
+              <code className="font-mono text-emerald-300">
+                apps/api/models/arcface_r50.onnx
+              </code>{" "}
+              to enable server-side 512-d Face-to-ID matching.
+            </p>
+          </div>
+        </div>
+      </section>
     </div>
   );
 }

@@ -940,6 +940,13 @@ export function VerifyPage({ deviceId, deviceTag, onNavigate }: VerifyPageProps)
           );
 
           const passive = antiSpoofRef.current.score(forensics, yawVar);
+          // When minifasnet_v2.onnx is deployed, run real WebGPU/WASM neural inference every ~8 frames
+          if (
+            antiSpoofRef.current.isNeuralLoaded() &&
+            statsRef.current.count % 8 === 0
+          ) {
+            void antiSpoofRef.current.runOnnx(imgData);
+          }
 
           // Secondary spectral guard (single unified mode, calibrated from real replay captures):
           // Hard-aborts with zero data saved when screen/bezel/moiré + anti-spoof drop appear together.
