@@ -3,7 +3,9 @@ import {
   ArrowRight,
   Camera,
   CheckCircle2,
+  KeyRound,
   Lock,
+  LogIn,
   RefreshCw,
   Search,
   ShieldAlert,
@@ -45,6 +47,11 @@ export function EnrollPage({ deviceId, deviceTag, onNavigate }: EnrollPageProps)
   const [dob, setDob] = useState("");
   const [idNumber, setIdNumber] = useState(() => generateAutoId());
   const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [loginIdentifier, setLoginIdentifier] = useState("");
+  const [loginPassword, setLoginPassword] = useState("");
+  const [loggingIn, setLoggingIn] = useState(false);
+  const [loginMsg, setLoginMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [photoDataUrl, setPhotoDataUrl] = useState<string | null>(null);
   const [cameraOpen, setCameraOpen] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -154,6 +161,7 @@ export function EnrollPage({ deviceId, deviceTag, onNavigate }: EnrollPageProps)
           dob: dob.trim(),
           idNumber: idNumber.trim() || generateAutoId(),
           email: email.trim(),
+          password: password.trim(),
           photoDataUrl,
           descriptor,
         }),
@@ -187,6 +195,7 @@ export function EnrollPage({ deviceId, deviceTag, onNavigate }: EnrollPageProps)
       setFullName("");
       setDob("");
       setEmail("");
+      setPassword("");
       setPhotoDataUrl(null);
       setIdNumber(generateAutoId());
     } catch (err) {
@@ -213,6 +222,60 @@ export function EnrollPage({ deviceId, deviceTag, onNavigate }: EnrollPageProps)
       // ignore
     }
     onNavigate("/verify");
+  };
+
+  const handleCrossDeviceLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!loginIdentifier.trim() || loginPassword.trim().length < 4) {
+      setLoginMsg({
+        ok: false,
+        text: "Enter your Email or STX ID and password (min 4 characters).",
+      });
+      return;
+    }
+    setLoggingIn(true);
+    setLoginMsg(null);
+    try {
+      const res = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-device-id": deviceId,
+        },
+        body: JSON.stringify({
+          identifier: loginIdentifier.trim(),
+          password: loginPassword.trim(),
+        }),
+      });
+      const data = (await res.json()) as { profile?: BiodataProfile; error?: string };
+      if (!res.ok || !data.profile) {
+        setLoginMsg({
+          ok: false,
+          text: data.error || "Invalid ID/Email or password.",
+        });
+        return;
+      }
+      const unlocked = data.profile;
+      setProfiles((prev) => [
+        unlocked,
+        ...prev.filter((p) => p.idNumber !== unlocked.idNumber),
+      ]);
+      try {
+        sessionStorage.setItem("sentinex_selected_profile", unlocked.idNumber);
+      } catch {
+        // ignore
+      }
+      setLoginIdentifier("");
+      setLoginPassword("");
+      setLoginMsg({
+        ok: true,
+        text: `Unlocked ${unlocked.fullName} (${unlocked.idNumber}) on this device.`,
+      });
+    } catch {
+      setLoginMsg({ ok: false, text: "Network error while signing in." });
+    } finally {
+      setLoggingIn(false);
+    }
   };
 
   return (
@@ -307,6 +370,24 @@ export function EnrollPage({ deviceId, deviceTag, onNavigate }: EnrollPageProps)
                 placeholder="name@company.com"
                 className="w-full rounded-xl border border-white/[0.1] bg-[#06070a] px-3 py-2 text-xs text-[#f4f2ed] placeholder-neutral-600 focus:border-sky-400/60 focus:outline-none"
               />
+            </label>
+
+            <label className="space-y-1 text-xs sm:col-span-2">
+              <span className="flex items-center gap-1.5 font-mono text-[10px] uppercase text-neutral-400">
+                <KeyRound className="h-3 w-3 text-sky-400" />
+                Account Password (for Cross-Device Access)
+              </span>
+              <input
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Min 4 characters — lets you unlock this ID on another device"
+                minLength={4}
+                className="w-full rounded-xl border border-white/[0.1] bg-[#06070a] px-3 py-2 text-xs text-[#f4f2ed] placeholder-neutral-600 focus:border-sky-400/60 focus:outline-none"
+              />
+              <span className="block font-mono text-[9px] text-neutral-500">
+                Hashed with scrypt + random salt on server. Other devices stay locked without it.
+              </span>
             </label>
           </div>
 
@@ -478,6 +559,76 @@ export function EnrollPage({ deviceId, deviceTag, onNavigate }: EnrollPageProps)
             )}
           </div>
         </aside>
+        {/* Cross-Device Account Login */}
+        <form
+          onSubmit={handleCrossDeviceLogin}
+          className="surface-3d space-y-3 rounded-2xl p-5 lg:col-span-2"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.07] pb-2.5">
+            <div className="flex items-center gap-2">
+              <LogIn className="h-4 w-4 text-sky-400" />
+              <h2 className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#f4f2ed]">
+                Access From Another Device (Sign In)
+              </h2>
+            </div>
+            <span className="inline-flex items-center gap-1 rounded-full border border-white/[0.1] bg-white/[0.03] px-2.5 py-0.5 font-mono text-[9px] text-neutral-400">
+              <Lock className="h-2.5 w-2.5 text-emerald-400" />
+              Private to Your Password
+            </span>
+          </div>
+
+          <p className="text-[11px] text-neutral-400">
+            Already registered on another device? Enter your Email or{" "}
+            <code className="font-mono text-sky-400">STX-YYYY-XXXXXX</code> ID and password to
+            unlock your biodata on <span className="font-mono text-neutral-300">{deviceTag}</span>.
+          </p>
+
+          <div className="grid gap-3 md:grid-cols-[1.2fr_1fr_auto]">
+            <input
+              value={loginIdentifier}
+              onChange={(e) => setLoginIdentifier(e.target.value)}
+              placeholder="Email or STX-2026-XXXXXX"
+              className="w-full rounded-xl border border-white/[0.1] bg-[#06070a] px-3 py-2 text-xs text-[#f4f2ed] placeholder-neutral-600 focus:border-sky-400/60 focus:outline-none"
+            />
+            <input
+              type="password"
+              value={loginPassword}
+              onChange={(e) => setLoginPassword(e.target.value)}
+              placeholder="Password"
+              className="w-full rounded-xl border border-white/[0.1] bg-[#06070a] px-3 py-2 text-xs text-[#f4f2ed] placeholder-neutral-600 focus:border-sky-400/60 focus:outline-none"
+            />
+            <button
+              type="submit"
+              disabled={loggingIn}
+              className="inline-flex items-center justify-center gap-1.5 rounded-full bg-[#f4f2ed] px-5 py-2 text-xs font-semibold text-[#07080b] transition hover:bg-white disabled:opacity-50"
+            >
+              <LogIn className="h-3.5 w-3.5" />
+              {loggingIn ? "Signing In…" : "Unlock ID"}
+            </button>
+          </div>
+
+          {loginMsg && (
+            <div
+              className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 font-mono text-[11px] ${
+                loginMsg.ok
+                  ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-300"
+                  : "border-rose-500/35 bg-rose-500/10 text-rose-300"
+              }`}
+            >
+              <span>{loginMsg.text}</span>
+              {loginMsg.ok && (
+                <button
+                  type="button"
+                  onClick={() => onNavigate("/verify")}
+                  className="inline-flex items-center gap-1 rounded-full bg-[#f4f2ed] px-3 py-1 text-[10px] font-semibold text-[#07080b] hover:bg-white"
+                >
+                  Open Live Studio
+                  <ArrowRight className="h-3 w-3" />
+                </button>
+              )}
+            </div>
+          )}
+        </form>
       </div>
     </div>
   );

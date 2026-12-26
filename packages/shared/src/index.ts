@@ -132,13 +132,19 @@ export const BiodataProfileInputSchema = z.object({
   dob: z.string().min(4).max(32).optional().default(""),
   idNumber: z.string().max(64).optional().default(""),
   email: z.string().email().or(z.literal("")).optional().default(""),
+  password: z.string().min(4).max(128).or(z.literal("")).optional().default(""),
   photoDataUrl: z.string().startsWith("data:image/"),
   descriptor: z.array(z.number()).min(16).max(1024),
 });
 
+export const LoginAccountSchema = z.object({
+  identifier: z.string().min(2).max(120), // Email or STX ID
+  password: z.string().min(4).max(128),
+});
+
 export type BiodataProfileInput = z.infer<typeof BiodataProfileInputSchema>;
 
-export interface BiodataProfile extends BiodataProfileInput {
+export interface BiodataProfile extends Omit<BiodataProfileInput, "password"> {
   deviceId: string;
   enrolledAt: string;
 }

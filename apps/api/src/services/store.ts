@@ -41,7 +41,22 @@ export interface AuditEntry extends VerificationResult {
 export class VerificationStore {
   private sessions = new Map<string, SessionRecord>();
   private profiles = new Map<string, BiodataProfile[]>();
+  private globalAccounts = new Map<
+    string,
+    { profile: BiodataProfile; salt: string; hash: string }
+  >();
   private audits: AuditEntry[] = [];
+
+  private hashPassword(password: string, salt?: string): { salt: string; hash: string } {
+    const s = salt ?? crypto.randomBytes(16).toString("hex");
+    const h = crypto.scryptSync(password, s, 64).toString("hex");
+    return { salt: s, hash: h };
+  }
+
+  private verifyPassword(password: string, salt: string, expectedHash: string): boolean {
+    const { hash } = this.hashPassword(password, salt);
+    return crypto.timingSafeEqual(Buffer.from(hash, "hex"), Buffer.from(expectedHash, "hex"));
+  }
   private pgPool: pg.Pool | null = null;
   private redis: Redis | null = null;
   public mode: "postgres-redis" | "in-memory" = "in-memory";
@@ -264,8 +279,9 @@ export class VerificationStore {
     const year = new Date().getFullYear();
     const rand = crypto.randomBytes(3).toString("hex").toUpperCase();
     const idNumber = input.idNumber?.trim() || `STX-${year}-${rand}`;
+    const { password, ...safeInput } = input;
     const profile: BiodataProfile = {
-      ...input,
+      ...safeInput,
       idNumber,
       deviceId,
       enrolledAt: new Date().toISOString(),
@@ -274,7 +290,47 @@ export class VerificationStore {
     const filtered = list.filter((p) => p.idNumber !== idNumber);
     filtered.unshift(profile);
     this.profiles.set(deviceId, filtered.slice(0, 100));
+
+    // Store salted scrypt hash in global cross-device registry when password is set
+    if (password && password.trim().length >= 4) {
+      const { salt, hash } = this.hashPassword(password.trim());
+      this.globalAccounts.set(idNumber.toUpperCase(), { profile, salt, hash });
+    }
+
     return profile;
+  }
+
+  /**
+   * Authenticates an enrolled user from ANY device using their
+   * Email OR STX-YYYY-XXXXXX ID + Password, then unlocks that profile on
+   * the calling device without exposing any other user's data.
+   */
+  loginWithPassword(
+    deviceId: string,
+    identifier: string,
+    password: string
+  ): BiodataProfile | null {
+    const needle = identifier.trim().toLowerCase();
+    for (const record of this.globalAccounts.values()) {
+      const matchId = record.profile.idNumber.toLowerCase() === needle;
+      const matchEmail =
+        Boolean(record.profile.email) &&
+        record.profile.email!.toLowerCase() === needle;
+      if (matchId || matchEmail) {
+        if (!this.verifyPassword(password.trim(), record.salt, record.hash)) {
+          return null;
+        }
+        // Attach unlocked profile to the new device's session list
+        const list = this.profiles.get(deviceId) ?? [];
+        const next = [
+          record.profile,
+          ...list.filter((p) => p.idNumber !== record.profile.idNumber),
+        ];
+        this.profiles.set(deviceId, next.slice(0, 100));
+        return record.profile;
+      }
+    }
+    return null;
   }
 
   listProfilesForDevice(deviceId: string, query?: string): BiodataProfile[] {

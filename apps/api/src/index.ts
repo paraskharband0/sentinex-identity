@@ -6,6 +6,7 @@ import rateLimit from "@fastify/rate-limit";
 import websocket from "@fastify/websocket";
 import {
   BiodataProfileInputSchema,
+  LoginAccountSchema,
   SubmitVerificationSchema,
   TelemetryFrameSchema,
   type CreateSessionResponse,
@@ -351,6 +352,27 @@ const deleteProfileHandler = async (request: FastifyRequest, reply: FastifyReply
   return { deleted: removed };
 };
 
+const loginAccountHandler = async (request: FastifyRequest, reply: FastifyReply) => {
+  const deviceId = getDeviceIdFromRequest(request);
+  if (!deviceId) return reply.code(400).send({ error: "MISSING_DEVICE_ID" });
+  const parsed = LoginAccountSchema.safeParse(request.body);
+  if (!parsed.success) {
+    return reply.code(400).send({ error: "INVALID_CREDENTIALS_FORMAT" });
+  }
+  const profile = store.loginWithPassword(
+    deviceId,
+    parsed.data.identifier,
+    parsed.data.password
+  );
+  if (!profile) {
+    return reply.code(401).send({
+      error: "INVALID_LOGIN",
+      message: "Incorrect Email/ID or password. Note: accounts are protected with a password for cross-device login.",
+    });
+  }
+  return { profile };
+};
+
 // Mount on root paths
 app.get("/health", healthHandler);
 app.post("/sessions", createSessionHandler);
@@ -362,6 +384,7 @@ app.get("/profile", getProfileHandler);
 app.get("/profiles", listProfilesHandler);
 app.delete("/profile", deleteProfileHandler);
 app.delete("/profile/:idNumber", deleteProfileHandler);
+app.post("/auth/login", loginAccountHandler);
 app.get("/audit", listAuditHandler);
 app.delete("/audit", clearAuditHandler);
 app.get("/sessions/:id/audit", getAuditByIdHandler);
@@ -377,6 +400,7 @@ app.get("/api/profile", getProfileHandler);
 app.get("/api/profiles", listProfilesHandler);
 app.delete("/api/profile", deleteProfileHandler);
 app.delete("/api/profile/:idNumber", deleteProfileHandler);
+app.post("/api/auth/login", loginAccountHandler);
 app.get("/api/audit", listAuditHandler);
 app.delete("/api/audit", clearAuditHandler);
 app.get("/api/sessions/:id/audit", getAuditByIdHandler);
